@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "redline"
+version = "0.1.0"
+description = "Red-team LLM apps for prompt injection, data leaks and tool misuse, scored by deterministic checks."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+redline = "redline.cli:main"
+
+[tool.setuptools]
+packages = ["redline"]
+
+[tool.setuptools.package-data]
+redline = ["packs/*.toml", "site/*.html"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"

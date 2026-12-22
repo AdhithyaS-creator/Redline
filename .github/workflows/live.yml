@@ -1,0 +1,61 @@
+name: Live run
+
+# Attacks real models through GitHub Models (free, no API key: the workflow token gets
+# the models:read permission) and publishes the scorecard to GitHub Pages.
+on:
+  schedule:
+    - cron: "41 7 * * 1" # Mondays 07:41 UTC
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "How many models to test"
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      models: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Attack the models
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          N_MODELS: ${{ inputs.models || '4' }}
+        run: |
+          case "$N_MODELS" in ''|*[!0-9]*) echo "models must be a number" >&2; exit 1;; esac
+          # Free-tier limits are about 15 requests a minute per model, so pace at one every 4.5 s.
+          python3 -m redline run --github-auto "$N_MODELS" --min-interval 4.5 --out out
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results
+          path: out/results.json
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: out/site
+
+  deploy:
+    needs: run
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

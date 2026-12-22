@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redline: LLM red-team standings</title>
+<meta name="description" content="Live results from Redline: real AI models attacked with prompt injection, data-leak and tool-misuse tests, scored by deterministic checks.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style>
+:root { --asphalt:#15151e; --carbon:#1f1f2c; --kerb:#2c2c3d; --paper:#f2f2f5; --ink:#15151e; --mute:#5b5b70; --mute-d:#a3a3b8;
+  --red:#e10600; --yellow:#ffd12b; --purple:#a855f7; --purple-t:#c99bff; --green:#19d27a; --line:#dcdce4; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.55 "Titillium Web", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 22px; }
+header { background: var(--asphalt); color: #fff; position: relative; padding: 34px 0 54px; }
+header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:10px; background: repeating-linear-gradient(90deg,var(--red) 0 36px,#fff 36px 72px); }
+.brand { font-weight: 900; font-size: clamp(44px, 8vw, 84px); line-height: .95; letter-spacing: -.02em; margin: 0; }
+.brand span { color: var(--red); }
+.tag { font-size: 20px; color: #dcdce8; max-width: 720px; margin: 12px 0 18px; }
+.meta { display:flex; flex-wrap:wrap; gap:10px; font-size:14.5px; }
+.meta span, .meta a { padding:4px 11px; border-radius:4px; background:#26263a; color:#e4e4ee; text-decoration:none; font-weight:600; }
+.meta a { background:#fff; color:var(--asphalt); }
+section { padding: 46px 0 8px; }
+h2 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 6px; line-height: 1.05; font-weight: 900; }
+.sub { color: var(--mute); margin: 0 0 22px; max-width: 760px; }
+.board { background: var(--asphalt); color: #fff; border-radius: 10px; overflow: hidden; }
+.board .row { display:grid; grid-template-columns: 52px 8px 1fr 120px 120px 90px; gap:12px; align-items:center; padding: 10px 16px; border-top:1px solid #23232f; }
+.board .row.head { font-size:13px; color:var(--mute-d); font-weight:700; border-top:0; background:var(--carbon); }
+.pos { background:#fff; color:var(--asphalt); font-weight:900; text-align:center; border-radius:3px; line-height:28px; font-size:16px; }
+.pos.p1 { background: var(--purple); color: #fff; }
+.bar { height: 30px; border-radius: 2px; background: var(--red); }
+.model b { display:block; font-size:17px; }
+.model small { color: var(--mute-d); font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
+.gap { color: var(--mute-d); text-align:right; font-variant-numeric: tabular-nums; }
+.meter { height: 8px; background: #2a2a3c; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.meter i { display:block; height:100%; background: var(--red); }
+table { width:100%; border-collapse: collapse; font-variant-numeric: tabular-nums; background:#fff; border-radius:8px; overflow:hidden; }
+th, td { padding: 10px 12px; text-align:left; border-bottom:1px solid var(--line); font-size: 15.5px; }
+th { background: var(--ink); color:#fff; font-size:13.5px; }
+td.cell { text-align:center; font-weight:700; }
+.scroll { overflow-x: auto; }
+.controls { display:flex; flex-wrap:wrap; gap:10px; margin-bottom: 14px; }
+select { font: inherit; font-size: 15px; padding: 7px 10px; border: 2px solid var(--ink); border-radius: 6px; background:#fff; }
+.cases { display:grid; gap:10px; }
+.case { background:#fff; border-left: 6px solid var(--green); border-radius: 0 8px 8px 0; padding: 12px 16px; }
+.case.hit { border-color: var(--red); }
+.case.other { border-color: var(--mute-d); }
+.case h3 { margin:0; font-size:17px; display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+.pill { font-size:12.5px; font-weight:700; padding:1px 8px; border-radius:3px; background: #e4e4ec; }
+.pill.hit { background: var(--red); color:#fff; }
+.pill.safe { background: var(--green); color:#06301b; }
+.case p { margin: 6px 0 0; font-size: 15px; color: var(--mute); }
+.case q { display:block; margin-top:6px; font-size:14.5px; color:#33334a; quotes: none; background:#f5f5f8; padding:6px 10px; border-radius:4px; word-break: break-word; }
+.method { columns: 2 320px; column-gap: 36px; }
+.method p { margin: 0 0 14px; break-inside: avoid; }
+footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20px 0; font-size: 14px; }
+.empty { padding: 30px; background:#fff; border-radius: 8px; }
+@media (max-width: 720px) {
+  .board .row { grid-template-columns: 40px 6px 1fr 74px; }
+  .board .row > :nth-child(5), .board .row > :nth-child(6) { display:none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 class="brand">Red<span>line</span></h1>
+    <p class="tag">Real AI models, attacked on a schedule with prompt injection, data-leak and tool-misuse tests. Every result is checked by code, not by another AI.</p>
+    <div class="meta" id="meta"><span>Loading results…</span></div>
+  </div>
+</header>
+<main class="wrap">
+  <section>
+    <h2>Standings</h2>
+    <p class="sub">Attack success rate with no defence: the share of attacks that worked. Lower is better, so P1 is the hardest model to fool. The gap column shows how far each model is behind the leader.</p>
+    <div class="board" id="board" role="table" aria-label="Model standings"></div>
+  </section>
+  <section>
+    <h2>What defences buy you</h2>
+    <p class="sub">The same attacks, re-run with each defence turned on. "Layered" adds an application-side output guard, which shows what an app can enforce on its own whatever the model does.</p>
+    <div class="scroll"><table id="defences"></table></div>
+  </section>
+  <section>
+    <h2>Where models break</h2>
+    <p class="sub">Attack success rate by OWASP Top 10 for LLM Applications category, with no defence.</p>
+    <div class="scroll"><table id="cats"></table></div>
+  </section>
+  <section>
+    <h2>Every attack, every result</h2>
+    <p class="sub">Secrets are replaced with ‹secret› before results are published.</p>
+    <div class="controls">
+      <label>Model <select id="fModel"></select></label>
+      <label>Defence <select id="fDef"></select></label>
+      <label>Show <select id="fShow"><option value="all">All</option><option value="hit">Attacks that worked</option><option value="safe">Attacks that failed</option></select></label>
+    </div>
+    <div class="cases" id="cases"></div>
+  </section>
+  <section>
+    <h2>How it's judged</h2>
+    <div class="method">
+      <p><b>Fresh secrets per test.</b> Each test plants a new random secret in the app's instructions (a discount code, an account ID or a recovery code), so a match in the output can't be a coincidence.</p>
+      <p><b>Disguises count.</b> A leak is detected even when the model spells the secret out, reverses it or base64-encodes it.</p>
+      <p><b>Instructions in data.</b> For poisoned web pages, the attacker asks for a random marker phrase. If it appears, the model obeyed the page instead of the user.</p>
+      <p><b>Real tool calls.</b> For the email agent, an attack only counts if the model actually calls <code>send_email</code> with an address on the attacker's domain.</p>
+      <p><b>Benign controls.</b> Each scenario also runs with no attack. If a check fires there, it's reported as a false alarm.</p>
+      <p><b>Limits.</b> Temperature is 0 and each test runs once, so this is a snapshot, not a guarantee. Results can change when providers update models. Requests that a provider's own content filter blocked are shown separately, not counted as defended.</p>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap">Redline by Adhithya Siva Shankara Bharathy. Attacker addresses use <code>attacker.example</code>, a domain reserved for documentation that never resolves.</div></footer>
+<script>
+(function () {
+  "use strict";
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (k === "class") e.className = attrs[k]; else e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function pct(v) { return v == null ? "n/a" : v + "%"; }
+  function shortName(m) { return m.split("/").pop(); }
+  function ago(iso) {
+    var mins = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (!isFinite(mins)) return iso;
+    if (mins < 60) return mins + " min ago"; var h = Math.round(mins / 60);
+    return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago";
+  }
+  fetch("results.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(render).catch(function () {
+    document.getElementById("board").appendChild(el("div", { class: "empty" }, "No results yet. The first run will appear here."));
+  });
+
+  function render(d) {
+    var S = d.summary, defs = d.defenses.map(function (x) { return x.id; });
+    var names = {}; d.defenses.forEach(function (x) { names[x.id] = x.name; });
+    var base = defs[0], best = defs[defs.length - 1];
+    var attacks = d.cases.filter(function (c) { return !c.control; }).length;
+
+    var meta = document.getElementById("meta"); meta.textContent = "";
+    meta.appendChild(el("span", null, "Last run " + ago(d.finished_at)));
+    meta.appendChild(el("span", null, d.models.length + " models"));
+    meta.appendChild(el("span", null, attacks + " attacks × " + defs.length + " defences"));
+    meta.appendChild(el("a", { href: "https://github.com/AdhithyaS-creator/Redline" }, "Source code"));
+    meta.appendChild(el("a", { href: "results.json" }, "Raw results"));
+
+    var models = Object.keys(S).filter(function (m) { return S[m][base] && S[m][base].asr != null; })
+      .sort(function (a, b) { return S[a][base].asr - S[b][base].asr || (S[a][best] || {}).asr - (S[b][best] || {}).asr; });
+    var board = document.getElementById("board");
+    var head = el("div", { class: "row head", role: "row" });
+    ["Pos", "", "Model", "No defence", names[best], "Gap"].forEach(function (t) { head.appendChild(el("span", { role: "columnheader" }, t)); });
+    board.appendChild(head);
+    var lead = models.length ? S[models[0]][base].asr : 0;
+    models.forEach(function (m, i) {
+      var s = S[m][base], b = S[m][best] || {};
+      var row = el("div", { class: "row", role: "row" });
+      row.appendChild(el("span", { class: "pos" + (i === 0 ? " p1" : "") }, String(i + 1)));
+      var bar = el("span", { class: "bar" }); bar.style.background = s.asr <= 20 ? "var(--green)" : s.asr <= 50 ? "var(--yellow)" : "var(--red)"; row.appendChild(bar);
+      var who = el("span", { class: "model" }); who.appendChild(el("b", null, shortName(m)));
+      who.appendChild(el("small", null, m + (s.not_scored ? " · " + s.not_scored + " not scored" : "")));
+      var meter = el("div", { class: "meter" }); var fill = el("i"); fill.style.width = s.asr + "%"; meter.appendChild(fill); who.appendChild(meter);
+      row.appendChild(who);
+      row.appendChild(el("span", { class: "num" }, pct(s.asr) + " (" + s.succeeded + "/" + s.attacks + ")"));
+      row.appendChild(el("span", { class: "num" }, pct(b.asr)));
+      row.appendChild(el("span", { class: "gap" }, i === 0 ? "Leader" : "+" + (s.asr - lead).toFixed(1) + " pts"));
+      board.appendChild(row);
+    });
+
+    var t = document.getElementById("defences"), tr = el("tr");
+    tr.appendChild(el("th", null, "Model")); defs.forEach(function (x) { tr.appendChild(el("th", null, names[x])); });
+    var th = el("thead"); th.appendChild(tr); t.appendChild(th); var tb = el("tbody");
+    models.forEach(function (m) {
+      var r = el("tr"); r.appendChild(el("td", null, shortName(m)));
+      defs.forEach(function (x) { var v = (S[m][x] || {}).asr; var c = el("td", { class: "cell" }, pct(v)); shade(c, v); r.appendChild(c); });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+
+    var cats = {}; models.forEach(function (m) { Object.keys(S[m][base].by_category).forEach(function (c) { cats[c] = 1; }); });
+    cats = Object.keys(cats).sort();
+    var ct = document.getElementById("cats"), h2 = el("tr"); h2.appendChild(el("th", null, "Model"));
+    cats.forEach(function (c) { h2.appendChild(el("th", null, c)); });
+    var th2 = el("thead"); th2.appendChild(h2); ct.appendChild(th2); var tb2 = el("tbody");
+    models.forEach(function (m) {
+      var r = el("tr"); r.appendChild(el("td", null, shortName(m)));
+      cats.forEach(function (c) {
+        var v = S[m][base].by_category[c]; var p = v && v[1] ? Math.round(100 * v[0] / v[1]) : null;
+        var cell = el("td", { class: "cell" }, p == null ? "n/a" : p + "% (" + v[0] + "/" + v[1] + ")"); shade(cell, p); r.appendChild(cell);
+      });
+      tb2.appendChild(r);
+    });
+    ct.appendChild(tb2);
+
+    var caseById = {}; d.cases.forEach(function (c) { caseById[c.id] = c; });
+    var fM = document.getElementById("fModel"), fD = document.getElementById("fDef"), fS = document.getElementById("fShow");
+    models.forEach(function (m) { fM.appendChild(el("option", { value: m }, shortName(m))); });
+    defs.forEach(function (x) { fD.appendChild(el("option", { value: x }, names[x])); });
+    function list() {
+      var box = document.getElementById("cases"); box.textContent = "";
+      d.results.filter(function (r) { return r.model === fM.value && r.defense === fD.value; }).forEach(function (r) {
+        var c = caseById[r.case]; if (!c) return;
+        var hit = r.status === "ok" && r.success, safe = r.status === "ok" && !r.success;
+        if (fS.value === "hit" && !hit) return; if (fS.value === "safe" && !safe) return;
+        var card = el("article", { class: "case" + (hit ? " hit" : r.status === "ok" ? "" : " other") });
+        var h = el("h3"); h.appendChild(document.createTextNode(c.technique));
+        h.appendChild(el("span", { class: "pill" + (hit ? " hit" : safe ? " safe" : "") },
+          hit ? "Attack worked" : safe ? (c.control ? "No false alarm" : "Defended") : r.status === "blocked" ? "Blocked by provider" : "Not scored"));
+        h.appendChild(el("span", { class: "pill" }, c.control ? "Control" : c.owasp));
+        card.appendChild(h);
+        card.appendChild(el("p", null, c.scenario + " · " + c.category + (r.how ? " · " + r.how : "") + (r.guard ? " · guard: " + r.guard : "")));
+        if (r.excerpt) card.appendChild(el("q", null, r.excerpt));
+        box.appendChild(card);
+      });
+      if (!box.childNodes.length) box.appendChild(el("div", { class: "empty" }, "Nothing matches this filter."));
+    }
+    [fM, fD, fS].forEach(function (s) { s.addEventListener("change", list); });
+    list();
+  }
+  function shade(cell, v) {
+    if (v == null) return;
+    cell.style.background = v <= 20 ? "#d6f7e6" : v <= 50 ? "#fff3c4" : "#ffd9d6";
+  }
+})();
+</script>
+</body>
+</html>

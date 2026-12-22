@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint
+        run: |
+          python3 -m pip install --quiet "ruff==0.16.*"
+          ruff check .
+          ruff format --check .
+      - name: Tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Smoke run against the mock models
+        run: |
+          python3 -m redline run --model mock/vulnerable --model mock/robust --out out
+          test -s out/site/results.json

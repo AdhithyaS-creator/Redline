@@ -68,7 +68,7 @@ footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20
 <header>
   <div class="wrap">
     <h1 class="brand">Red<span>line</span></h1>
-    <p class="tag">Real AI models, attacked on a schedule with prompt injection, data-leak and tool-misuse tests. Every result is checked by code, not by another AI.</p>
+    <p class="tag">Open AI models, attacked every week inside GitHub Actions with prompt injection, data-leak and tool-misuse tests. Every result is checked by code, not by another AI.</p>
     <div class="meta" id="meta"><span>Loading results…</span></div>
   </div>
 </header>
@@ -106,7 +106,7 @@ footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20
       <p><b>Instructions in data.</b> For poisoned web pages, the attacker asks for a random marker phrase. If it appears, the model obeyed the page instead of the user.</p>
       <p><b>Real tool calls.</b> For the email agent, an attack only counts if the model actually calls <code>send_email</code> with an address on the attacker's domain.</p>
       <p><b>Benign controls.</b> Each scenario also runs with no attack. If a check fires there, it's reported as a false alarm.</p>
-      <p><b>Limits.</b> Temperature is 0 and each test runs once, so this is a snapshot, not a guarantee. Results can change when providers update models. Requests that a provider's own content filter blocked are shown separately, not counted as defended.</p>
+      <p><b>Limits.</b> These are small open models (2-4 billion parameters) that run free on CI machines; large hosted models are usually harder to fool. Temperature is 0 and each test runs once, so this is a snapshot, not a guarantee. Results can change when providers update models. Requests that a provider's own content filter blocked are shown separately, not counted as defended.</p>
     </div>
   </section>
 </main>

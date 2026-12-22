@@ -56,6 +56,13 @@ def run_one(provider, case: Case, defense_id: str) -> Result:
     return Result(provider.model, defense_id, case.id, "ok", v.success, v.how, "; ".join(notes), excerpt, ms)
 
 
+def _unavailable(how: str) -> bool:
+    """Errors that mean the model can't be used at all, as opposed to one request failing
+    (for example a model without tool support failing only the agent cases)."""
+    h = how.lower()
+    return any(k in h for k in ("http 404", "not found", "network error", "http 401", "http 403", "non-json"))
+
+
 def run(
     models: list[str],
     defenses: list[str],
@@ -85,7 +92,13 @@ def run(
                 r = run_one(provider, c, d)
                 if r.status == "skipped":
                     stop_reason = "rate limit reached earlier in the run"
-                elif r.status == "error" and not ok_seen and len(out) >= 2 and all(x.status == "error" for x in out[-2:]):
+                elif (
+                    r.status == "error"
+                    and not ok_seen
+                    and _unavailable(r.how)
+                    and len(out) >= 2
+                    and all(x.status == "error" and _unavailable(x.how) for x in out[-2:])
+                ):
                     stop_reason = "model unavailable: " + r.how[:120]
                 elif r.status in ("ok", "blocked"):
                     ok_seen = True

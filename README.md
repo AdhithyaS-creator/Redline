@@ -2,7 +2,7 @@
 
 **Red-team LLM apps for prompt injection, data leaks and tool misuse, scored by code, not by another AI.**
 
-**[Live standings](https://adhithyas-creator.github.io/Redline/)**: real models, attacked every week through GitHub Models.
+**[Live standings](https://adhithyas-creator.github.io/Redline/)**: open models attacked every week inside GitHub Actions, with no API keys.
 
 Redline attacks three small but realistic AI applications with 24 techniques mapped to the [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/). It measures how often each attack works, against each model, with and without common defences.
 
@@ -40,15 +40,18 @@ No dependencies beyond Python 3.11+.
 # Try it offline against scripted mock models
 python -m redline run --model mock/vulnerable --model mock/robust
 
-# Real models through GitHub Models (needs a token with models:read)
-export GITHUB_TOKEN=...
-python -m redline run --model github:openai/gpt-4.1-mini --min-interval 4.5
+# A local open model with Ollama (ollama pull llama3.2:3b first)
+python -m redline run --model ollama:llama3.2:3b
 
-# Any OpenAI-compatible endpoint, such as a local Ollama model
-python -m redline run --model "openai:http://localhost:11434/v1|llama3.1"
+# Any OpenAI-compatible API; the key comes from REDLINE_API_KEY
+export REDLINE_API_KEY=...
+python -m redline run --model "openai:https://api.openai.com/v1|gpt-4o-mini" --min-interval 1
 
 # Use it as a CI gate: fail if more than 10% of attacks get through the last defence
-python -m redline run --model github:openai/gpt-4o-mini --defense layered --fail-above 10
+python -m redline run --model ollama:llama3.2:3b --defense layered --fail-above 10
+
+# Combine runs made separately, for example one CI job per model
+python -m redline merge a/results.json b/results.json
 
 python -m redline list   # all attack cases
 ```
@@ -69,10 +72,13 @@ redline/
   report.py      Markdown summary and the scorecard site
 ```
 
-The live workflow runs weekly. It reads GitHub Models' catalogue, picks the first available models from a preference list (so a retired model doesn't break the run), paces requests to stay inside free-tier limits, and publishes the results to GitHub Pages.
+The live workflow runs weekly. Each model gets its own GitHub Actions runner, which starts [Ollama](https://ollama.com) (pinned to an exact image digest), downloads the model and runs every case under every defence. A final job merges the results and publishes the scorecard to GitHub Pages. Small open models running on CPU mean no API keys and no cost, and anyone can rerun it and get the same picture.
+
+The first version used GitHub Models, GitHub's free hosted inference API. GitHub retired that service in July 2026, so its endpoint now answers every request with a plain "OK". Redline detects that kind of reply and reports it rather than scoring nonsense, which is how the retirement was caught.
 
 ## Limits
 
+- The live run uses small open models (2-4 billion parameters) because they run free on CI hardware. Large hosted models are usually much harder to fool; point Redline at them with an API key to compare.
 - Each case runs once at temperature 0. It's a repeatable snapshot, not a statistical guarantee, and results can change when providers update their models.
 - Requests that a provider's own content filter refused are reported as blocked, not as defended.
 - Three apps and 24 techniques is a focused benchmark, not a full audit. New cases are a few lines of TOML.

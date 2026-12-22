@@ -1,15 +1,12 @@
 name: Live run
 
-# Attacks real models through GitHub Models (free, no API key: the workflow token gets
-# the models:read permission) and publishes the scorecard to GitHub Pages.
+# Attacks small open models running inside GitHub Actions with Ollama: no API keys,
+# no cost, and anyone can reproduce the run. Each model gets its own runner, then the
+# results are merged and published to GitHub Pages.
 on:
   schedule:
     - cron: "41 7 * * 1" # Mondays 07:41 UTC
   workflow_dispatch:
-    inputs:
-      models:
-        description: "How many models to test"
-        default: "4"
 
 permissions:
   contents: read
@@ -19,36 +16,71 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  run:
+  attack:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      models: read
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["llama3.2:3b", "qwen2.5:3b", "phi4-mini:3.8b", "granite3.3:2b"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Attack the models
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          N_MODELS: ${{ inputs.models || '4' }}
+      - name: Start Ollama
         run: |
-          case "$N_MODELS" in ''|*[!0-9]*) echo "models must be a number" >&2; exit 1;; esac
-          # Free-tier limits are about 15 requests a minute per model, so pace at one every 4.5 s.
-          python3 -m redline run --github-auto "$N_MODELS" --min-interval 4.5 --out out
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 \
+            ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+          for i in $(seq 1 60); do curl -sf localhost:11434/api/version && break; sleep 1; done
+      - name: Pull ${{ matrix.model }}
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          python3 -c 'import json, os; print(json.dumps({"model": os.environ["MODEL"], "stream": False}))' > pull.json
+          curl -sS --fail-with-body localhost:11434/api/pull -d @pull.json
+      - name: Attack
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          python3 -m redline run --model "ollama:$MODEL" --max-tokens 300 --out out
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Name the results file
+        id: name
+        env:
+          MODEL: ${{ matrix.model }}
+        run: echo "slug=$(printf '%s' "$MODEL" | tr -c 'A-Za-z0-9.-' '-')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results
+          name: results-${{ steps.name.outputs.slug }}
           path: out/results.json
           retention-days: 30
+
+  publish:
+    needs: attack
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Merge results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'results-*' --dir parts
+          ls parts
+          python3 -m redline merge parts/*/results.json --out out
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: out/site
 
   deploy:
-    needs: run
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       pages: write

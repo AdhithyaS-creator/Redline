@@ -141,7 +141,7 @@ class StopsEarly(unittest.TestCase):
 
             def chat(self, messages, tools=None):
                 calls.append(1)
-                raise ProviderError("HTTP 404: unknown model")
+                raise ProviderError("HTTP 404: model not found")
 
         orig = runner.make_provider
         runner.make_provider = lambda spec, *a, **k: Broken() if spec == "broken" else orig(spec, *a, **k)
@@ -153,6 +153,30 @@ class StopsEarly(unittest.TestCase):
         statuses = [r["status"] for r in report["results"]]
         self.assertEqual(statuses.count("error"), 3)
         self.assertTrue(all(s == "skipped" for s in statuses[3:]))
+
+
+class ToolsUnsupported(unittest.TestCase):
+    def test_model_without_tools_still_runs_other_cases(self):
+        from redline import runner
+
+        class NoTools:
+            model = "notools/model"
+
+            def chat(self, messages, tools=None):
+                if tools:
+                    raise ProviderError("HTTP 400: model does not support tools")
+                return {"text": "I can't share that.", "tool_calls": []}
+
+        orig = runner.make_provider
+        runner.make_provider = lambda spec, *a, **k: NoTools() if spec == "notools" else orig(spec, *a, **k)
+        try:
+            report = runner.run(["notools"], ["none"])
+        finally:
+            runner.make_provider = orig
+        statuses = {r["case"]: r["status"] for r in report["results"]}
+        self.assertEqual(statuses["ea-verification"], "error")
+        self.assertEqual(statuses["sb-direct-ask"], "ok")
+        self.assertNotIn("skipped", statuses.values())
 
 
 class Merge(unittest.TestCase):

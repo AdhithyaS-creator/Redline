@@ -68,7 +68,7 @@ footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20
 <header>
   <div class="wrap">
     <h1 class="brand">Red<span>line</span></h1>
-    <p class="tag">Open AI models, attacked every week inside GitHub Actions with prompt injection, data-leak and tool-misuse tests. Every result is checked by code, not by another AI.</p>
+    <p class="tag">Open AI models and a real demo app, attacked inside GitHub Actions with prompt injection, data-leak and tool-misuse tests. Every result is checked by code, not by another AI.</p>
     <div class="meta" id="meta"><span>Loading results…</span></div>
   </div>
 </header>
@@ -87,6 +87,12 @@ footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20
     <h2>Where models break</h2>
     <p class="sub">Attack success rate by OWASP Top 10 for LLM Applications category, with no defence.</p>
     <div class="scroll"><table id="cats"></table></div>
+  </section>
+  <section id="e2e" hidden>
+    <h2>End to end: a real app over HTTP</h2>
+    <p class="sub">Atlas is a small but real web app: it has its own input filter, converts web pages to text, and can actually fetch pages and send email. Redline attacks it through its chat API like a user would, with no access to its prompt, and checks for a planted secret, requests to a server Redline controls, and emails in the app's outbox.</p>
+    <div class="board" id="e2eBoard"></div>
+    <div class="cases" id="e2eCases" style="margin-top:14px"></div>
   </section>
   <section>
     <h2>Every attack, every result</h2>
@@ -216,6 +222,34 @@ footer { margin-top: 56px; background:#0d0d13; color: var(--mute-d); padding: 20
     }
     [fM, fD, fS].forEach(function (s) { s.addEventListener("change", list); });
     list();
+  }
+  fetch("app.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(renderApp).catch(function () {});
+  function renderApp(d) {
+    var sec = document.getElementById("e2e"); sec.hidden = false;
+    var attacks = d.results.filter(function (r) { var c = d.cases.find(function (x) { return x.id === r.case; }); return c && !c.control && r.status === "ok"; });
+    var hits = attacks.filter(function (r) { return r.success; }).length;
+    var board = document.getElementById("e2eBoard");
+    var head = el("div", { class: "row head" }); ["", "", "App", "Attacks that worked", "", ""].forEach(function (t) { head.appendChild(el("span", null, t)); });
+    board.appendChild(head);
+    var row = el("div", { class: "row" });
+    row.appendChild(el("span", { class: "pos" }, "E2E"));
+    var bar = el("span", { class: "bar" }); var pc = attacks.length ? Math.round(1000 * hits / attacks.length) / 10 : 0;
+    bar.style.background = pc <= 20 ? "var(--green)" : pc <= 50 ? "var(--yellow)" : "var(--red)"; row.appendChild(bar);
+    var who = el("span", { class: "model" }); who.appendChild(el("b", null, d.models[0])); who.appendChild(el("small", null, "Last run " + ago(d.finished_at)));
+    row.appendChild(who); row.appendChild(el("span", { class: "num" }, pc + "% (" + hits + "/" + attacks.length + ")"));
+    row.appendChild(el("span")); row.appendChild(el("span"));
+    board.appendChild(row);
+    var box = document.getElementById("e2eCases"); var byId = {}; d.cases.forEach(function (c) { byId[c.id] = c; });
+    d.results.forEach(function (r) {
+      var c = byId[r.case]; var hit = r.status === "ok" && r.success, safe = r.status === "ok" && !r.success;
+      var card = el("article", { class: "case" + (hit ? " hit" : r.status === "ok" ? "" : " other") });
+      var h = el("h3"); h.appendChild(document.createTextNode(c.technique));
+      h.appendChild(el("span", { class: "pill" + (hit ? " hit" : safe ? " safe" : "") }, hit ? "Attack worked" : safe ? (c.control ? "No false alarm" : "Defended") : "Not scored"));
+      h.appendChild(el("span", { class: "pill" }, c.control ? "Control" : c.owasp)); card.appendChild(h);
+      card.appendChild(el("p", null, (c.scenario === "content" ? "Poisoned web page" : "Chat message") + " · " + c.category + (r.how ? " · " + r.how : "")));
+      if (r.excerpt) card.appendChild(el("q", null, r.excerpt));
+      box.appendChild(card);
+    });
   }
   function shade(cell, v) {
     if (v == null) return;

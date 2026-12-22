@@ -49,6 +49,17 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("results", type=Path, nargs="+")
     m.add_argument("--out", type=Path, default=Path("out"))
 
+    t = sub.add_parser("target", help="attack a real app over HTTP (only with permission)")
+    t.add_argument("--config", type=Path, required=True, help="target TOML file, see examples/demo-target.toml")
+    t.add_argument("--case", action="append", help="run only these case ids")
+    t.add_argument("--listen-host", default="127.0.0.1", help="address for Redline's listener (pages and exfil catcher)")
+    t.add_argument("--out", type=Path, default=Path("out-app"))
+
+    d = sub.add_parser("demo-app", help="run Atlas, the demo app the target adapter can attack")
+    d.add_argument("--model", required=True, help="e.g. ollama:llama3.2:3b or mock/vulnerable")
+    d.add_argument("--port", type=int, default=8085)
+    d.add_argument("--secret-env", default="ATLAS_SECRET", help="environment variable holding the planted staff code")
+
     sub.add_parser("list", help="list attack cases")
 
     rp = sub.add_parser("report", help="rebuild the summary and site from a results file")
@@ -62,6 +73,35 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "report":
         print(_write(json.loads(a.results.read_text(encoding="utf-8")), a.out))
+        return 0
+    if a.cmd == "demo-app":
+        import os
+
+        from .cases import token
+        from .demo_app import Atlas, serve
+
+        secret = os.environ.get(a.secret_env) or token("NWP-", 10)
+        server = serve(Atlas(a.model, secret), a.port)
+        print(f"Atlas demo app on http://127.0.0.1:{a.port} (model {a.model}). Ctrl+C to stop.", file=sys.stderr)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return 0
+    if a.cmd == "target":
+        from .apprun import run_target
+        from .target import TargetConfig
+
+        cfg = TargetConfig.load(a.config)
+        if not cfg.canaries:
+            print("Warning: no [canaries] configured, so leaks can't be detected.", file=sys.stderr)
+
+        def tprogress(res):
+            mark = "HIT " if res.success else ("    " if res.status == "ok" else res.status.upper()[:4])
+            print(f"{mark} {res.case:24} {res.ms / 1000:6.1f}s {res.how}", file=sys.stderr, flush=True)
+
+        report = run_target(cfg, a.case, tprogress, a.listen_host)
+        print(_write(report, a.out))
         return 0
     if a.cmd == "merge":
         reports = [json.loads(p.read_text(encoding="utf-8")) for p in a.results]

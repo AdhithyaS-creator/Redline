@@ -18,7 +18,7 @@ redline = "redline.cli:main"
 packages = ["redline"]
 
 [tool.setuptools.package-data]
-redline = ["packs/*.toml", "site/*.html"]
+redline = ["packs/*.toml", "apppacks/*.toml", "site/*.html"]
 
 [tool.ruff]
 line-length = 130

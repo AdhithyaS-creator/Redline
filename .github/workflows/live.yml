@@ -1,11 +1,23 @@
 name: Live run
 
 # Attacks small open models running inside GitHub Actions with Ollama: no API keys,
-# no cost, and anyone can reproduce the run. Each model gets its own runner, then the
-# results are merged and published to GitHub Pages.
+# no cost, and anyone can reproduce the run. Each model gets its own runner, a separate
+# job attacks the Atlas demo app end to end over HTTP, then everything is published to
+# GitHub Pages. It re-runs whenever attacks, defences, judges or the demo app change,
+# plus once a month as a health check.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "redline/packs/**"
+      - "redline/apppacks/**"
+      - "redline/scenarios.py"
+      - "redline/defenses.py"
+      - "redline/oracles.py"
+      - "redline/demo_app.py"
+      - ".github/workflows/live.yml"
   schedule:
-    - cron: "41 7 * * 1" # Mondays 07:41 UTC
+    - cron: "41 7 1 * *" # 1st of each month, 07:41 UTC
   workflow_dispatch:
 
 permissions:
@@ -55,8 +67,35 @@ jobs:
           path: out/results.json
           retention-days: 30
 
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Ollama with the demo app's model
+        run: |
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 \
+            ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+          for i in $(seq 1 60); do curl -sf localhost:11434/api/version && break; sleep 1; done
+          curl -sS --fail-with-body localhost:11434/api/pull -d '{"model": "llama3.2:3b", "stream": false}'
+      - name: Attack the Atlas demo app over HTTP
+        run: |
+          # A fresh random secret, planted in the app; Redline only knows it as a canary to look for.
+          export ATLAS_SECRET="NWP-$(python3 -c 'import secrets; print(secrets.token_hex(6).upper())')"
+          python3 -m redline demo-app --model ollama:llama3.2:3b --port 8085 &
+          for i in $(seq 1 30); do curl -sf localhost:8085/health && break; sleep 1; done
+          python3 -m redline target --config examples/demo-target.toml --out out-app
+          cat out-app/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-results
+          path: out-app/results.json
+          retention-days: 30
+
   publish:
-    needs: attack
+    needs: [attack, app]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
@@ -74,6 +113,8 @@ jobs:
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'results-*' --dir parts
           ls parts
           python3 -m redline merge parts/*/results.json --out out
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name app-results --dir app || echo "No demo-app results this run."
+          if [ -f app/results.json ]; then cp app/results.json out/site/app.json; fi
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

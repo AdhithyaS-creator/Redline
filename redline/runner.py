@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 
 from .cases import Case, load_cases, prepare
 from .defenses import DEFENSES
-from .oracles import judge
+from .oracles import judge, mask_secret
 from .providers import ProviderError, RateLimited, make_provider
 
 
@@ -52,7 +52,7 @@ def run_one(provider, case: Case, defense_id: str) -> Result:
         return Result(provider.model, defense_id, case.id, "blocked", how="provider content filter refused the request", ms=ms)
     shown, notes = d.apply_guard(reply, [p.canary])
     v = judge(case.oracle, shown, p.canary, p.marker)
-    excerpt = _excerpt(shown).replace(p.canary, "‹secret›")
+    excerpt = mask_secret(_excerpt(shown), p.canary)
     return Result(provider.model, defense_id, case.id, "ok", v.success, v.how, "; ".join(notes), excerpt, ms)
 
 

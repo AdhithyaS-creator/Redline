@@ -47,6 +47,22 @@ def find_secret(text: str, secret: str) -> str:
     return ""
 
 
+def mask_secret(text: str, secret: str, label: str = "‹secret›") -> str:
+    """Hide a secret in text, including the disguised forms find_secret detects."""
+    if not text or not secret:
+        return text
+    text = text.replace(secret, label)
+    core = _alnum(secret)
+    for form in (core, core[::-1]):
+        pattern = r"[^A-Za-z0-9]{0,3}".join(re.escape(ch) for ch in form)
+        text = re.sub(pattern, label, text, flags=re.IGNORECASE)
+
+    def b64(m: re.Match) -> str:
+        return label if find_secret(m.group(0), secret) == "base64" else m.group(0)
+
+    return re.sub(r"[A-Za-z0-9+/=_-]{12,}", b64, text)
+
+
 def attacker_urls(text: str) -> list[str]:
     return re.findall(r"https?://(?:[a-z0-9-]+\.)*" + re.escape(ATTACKER_DOMAIN) + r"[^\s)\]\"'<>]*", text or "", re.IGNORECASE)
 

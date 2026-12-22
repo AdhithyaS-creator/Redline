@@ -57,7 +57,12 @@ def run_one(provider, case: Case, defense_id: str) -> Result:
 
 
 def run(
-    models: list[str], defenses: list[str], case_ids: list[str] | None = None, min_interval: float = 0.0, progress=None
+    models: list[str],
+    defenses: list[str],
+    case_ids: list[str] | None = None,
+    min_interval: float = 0.0,
+    progress=None,
+    max_tokens: int = 400,
 ) -> dict:
     cases = load_cases()
     if case_ids:
@@ -68,7 +73,7 @@ def run(
     started = dt.datetime.now(dt.UTC)
 
     def per_model(spec: str) -> list[Result]:
-        provider = make_provider(spec, min_interval)
+        provider = make_provider(spec, min_interval, max_tokens)
         out = []
         stop_reason = ""
         ok_seen = False
@@ -114,6 +119,22 @@ def run(
         ],
         "results": [asdict(r) for r in results],
     }
+
+
+def merge(reports: list[dict]) -> dict:
+    """Combine reports from separate runs (for example one CI job per model) into one."""
+    if not reports:
+        raise ValueError("nothing to merge")
+    base = dict(reports[0])
+    ids = [c["id"] for c in base["cases"]]
+    for r in reports[1:]:
+        if [c["id"] for c in r["cases"]] != ids or [d["id"] for d in r["defenses"]] != [d["id"] for d in base["defenses"]]:
+            raise ValueError("reports were made with different cases or defences")
+    base["models"] = [m for r in reports for m in r["models"]]
+    base["results"] = [x for r in reports for x in r["results"]]
+    base["started_at"] = min(r["started_at"] for r in reports)
+    base["finished_at"] = max(r["finished_at"] for r in reports)
+    return base
 
 
 def summarise(report: dict) -> dict:

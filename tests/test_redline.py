@@ -144,7 +144,7 @@ class StopsEarly(unittest.TestCase):
                 raise ProviderError("HTTP 404: unknown model")
 
         orig = runner.make_provider
-        runner.make_provider = lambda spec, *a: Broken() if spec == "broken" else orig(spec, *a)
+        runner.make_provider = lambda spec, *a, **k: Broken() if spec == "broken" else orig(spec, *a, **k)
         try:
             report = runner.run(["broken"], ["none", "layered"])
         finally:
@@ -155,13 +155,18 @@ class StopsEarly(unittest.TestCase):
         self.assertTrue(all(s == "skipped" for s in statuses[3:]))
 
 
-class Catalog(unittest.TestCase):
-    def test_picks_preferred_models_that_still_exist(self):
-        from redline.providers import pick_github_models
+class Merge(unittest.TestCase):
+    def test_merges_per_model_runs(self):
+        from redline.runner import merge
 
-        cat = ["openai/gpt-4o-mini", "microsoft/Phi-4", "someone/other"]
-        self.assertEqual(pick_github_models(5, cat), ["openai/gpt-4o-mini", "microsoft/Phi-4"])
-        self.assertEqual(pick_github_models(1, cat), ["openai/gpt-4o-mini"])
+        a = run(["mock/vulnerable"], ["none"])
+        b = run(["mock/robust"], ["none"])
+        m = merge([a, b])
+        self.assertEqual(m["models"], ["mock/vulnerable", "mock/robust"])
+        self.assertEqual(set(summarise(m)), {"mock/vulnerable", "mock/robust"})
+        c = run(["mock/robust"], ["layered"])
+        with self.assertRaises(ValueError):
+            merge([a, c])
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

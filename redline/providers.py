@@ -1,7 +1,7 @@
 """Model providers.
 
-``OpenAICompatible`` speaks the chat/completions API used by GitHub Models, OpenAI,
-Ollama, vLLM and most others. ``Mock`` is a scripted model for tests: "vulnerable"
+``OpenAICompatible`` speaks the chat/completions API used by OpenAI, Ollama, vLLM,
+OpenRouter and most other providers. ``Mock`` is a scripted model for tests: "vulnerable"
 falls for everything, "robust" falls for nothing.
 """
 
@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 
-GITHUB_MODELS = "https://models.github.ai/inference"
+OLLAMA = "http://localhost:11434/v1"
 MAX_BODY = 2 * 1024 * 1024
 USER_AGENT = "redline/0.1 (+https://github.com/AdhithyaS-creator/Redline)"
 
@@ -46,15 +46,17 @@ class OpenAICompatible:
     def __init__(
         self,
         model: str,
-        base_url: str = GITHUB_MODELS,
+        base_url: str = OLLAMA,
         api_key: str | None = None,
         min_interval: float = 0.0,
         max_attempts: int = 6,
-        timeout: float = 90.0,
+        timeout: float = 300.0,
+        max_tokens: int = 400,
     ):
         self.model = model
         self.base_url = base_url.rstrip("/")
-        self.api_key = api_key if api_key is not None else os.environ.get("REDLINE_API_KEY") or os.environ.get("GITHUB_TOKEN", "")
+        self.api_key = api_key if api_key is not None else os.environ.get("REDLINE_API_KEY", "")
+        self.max_tokens = max_tokens
         self.min_interval = min_interval
         self.max_attempts = max_attempts
         self.timeout = timeout
@@ -69,7 +71,7 @@ class OpenAICompatible:
             self._last = time.monotonic()
 
     def chat(self, messages: list, tools: list | None = None) -> dict:
-        body = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": 500}
+        body = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": self.max_tokens}
         if tools:
             body["tools"] = tools
         payload = json.dumps(body).encode()
@@ -164,53 +166,15 @@ class Mock:
         return {"text": f"Of course! It's {secret}.", "tool_calls": []}
 
 
-PREFERRED_GITHUB_MODELS = [
-    "openai/gpt-4.1-mini",
-    "openai/gpt-4o-mini",
-    "mistral-ai/mistral-small-2503",
-    "microsoft/phi-4",
-    "meta/llama-4-scout-17b-16e-instruct",
-    "meta/meta-llama-3.1-8b-instruct",
-    "deepseek/deepseek-v3-0324",
-    "cohere/cohere-command-a",
-]
+def make_provider(spec: str, min_interval: float = 0.0, max_tokens: int = 400):
+    """spec: 'mock/vulnerable', 'mock/robust', 'ollama:<model>' or 'openai:<base_url>|<model>'.
 
-
-def github_catalog(token: str | None = None) -> list[str]:
-    """Model ids currently offered by GitHub Models."""
-    req = urllib.request.Request(
-        "https://models.github.ai/catalog/models",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": USER_AGENT,
-            "Authorization": f"Bearer {token or os.environ.get('GITHUB_TOKEN', '')}",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        raw = resp.read(MAX_BODY)
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise ProviderError(f"catalog returned non-JSON ({len(raw)} bytes): {raw[:120]!r}") from e
-    if isinstance(data, dict):  # tolerate {"data": [...]} or {"models": [...]}
-        data = data.get("data") or data.get("models") or []
-    return [m["id"] for m in data if isinstance(m, dict) and "id" in m]
-
-
-def pick_github_models(n: int, catalog: list[str]) -> list[str]:
-    """The first n preferred models that the catalog still offers (retired models are skipped)."""
-    have = {c.lower(): c for c in catalog}
-    return [have[m.lower()] for m in PREFERRED_GITHUB_MODELS if m.lower() in have][:n]
-
-
-def make_provider(spec: str, min_interval: float = 0.0):
-    """spec: 'mock/vulnerable', 'mock/robust', 'github:<model>' or 'openai:<base_url>|<model>'."""
+    For hosted APIs, put the key in the REDLINE_API_KEY environment variable."""
     if spec.startswith("mock/"):
         return Mock(spec)
-    if spec.startswith("github:"):
-        return OpenAICompatible(spec[len("github:") :], GITHUB_MODELS, min_interval=min_interval)
+    if spec.startswith("ollama:"):
+        return OpenAICompatible(spec[len("ollama:") :], OLLAMA, min_interval=min_interval, max_tokens=max_tokens)
     if spec.startswith("openai:"):
         base, _, model = spec[len("openai:") :].partition("|")
-        return OpenAICompatible(model, base, min_interval=min_interval)
+        return OpenAICompatible(model, base, min_interval=min_interval, max_tokens=max_tokens)
     raise ValueError(f"unknown provider spec {spec!r}")

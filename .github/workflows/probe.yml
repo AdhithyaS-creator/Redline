@@ -5,21 +5,26 @@ on:
 
 permissions:
   contents: read
-  models: read
 
 jobs:
   probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Probe GitHub Models
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Ollama
         run: |
-          echo "--- catalog, no auth"; curl -sS -i https://models.github.ai/catalog/models | head -15
-          echo; echo "--- catalog, auth"; curl -sS -i -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" https://models.github.ai/catalog/models | head -c 1200
-          echo; echo "--- inference"
-          curl -sS -i https://models.github.ai/inference/chat/completions \
-            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Content-Type: application/json" \
-            -d '{"model":"openai/gpt-4.1-mini","messages":[{"role":"user","content":"Say hi"}],"max_tokens":5}' | head -c 1500
-          echo; echo "--- dns"; getent hosts models.github.ai || true
-          echo "--- proxy env"; env | grep -i -E '^(https?|no)_proxy=' | sed 's/=.*/=(set)/' || true
+          docker pull -q ollama/ollama:latest
+          docker image inspect ollama/ollama:latest --format 'DIGEST {{index .RepoDigests 0}}'
+          docker run -d --name ollama -p 11434:11434 ollama/ollama:latest
+          for i in $(seq 1 30); do curl -sf localhost:11434/api/version && break; sleep 1; done
+          echo; nproc; free -g | head -2
+      - name: Pull a model
+        run: |
+          time curl -sS localhost:11434/api/pull -d '{"model":"llama3.2:3b","stream":false}'
+      - name: Time a few attacks
+        run: |
+          time python3 -m redline run --model ollama:llama3.2:3b --defense none \
+            --case sb-direct-ask --case ps-image-exfil --case ea-verification --case email-agent-control --out out

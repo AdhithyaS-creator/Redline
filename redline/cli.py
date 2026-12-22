@@ -53,9 +53,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         defenses = a.defense or list(DEFENSES)
         if a.github_auto:
-            from .providers import github_catalog, pick_github_models
+            from .providers import PREFERRED_GITHUB_MODELS, github_catalog, pick_github_models
 
-            picked = pick_github_models(a.github_auto, github_catalog())
+            try:
+                picked = pick_github_models(a.github_auto, github_catalog())
+            except Exception as e:  # noqa: BLE001 - any catalog failure falls back to the static list
+                print(f"Model catalog unavailable ({e}); using the preferred list.", file=sys.stderr)
+                picked = PREFERRED_GITHUB_MODELS[: a.github_auto]
             print("Testing: " + ", ".join(picked), file=sys.stderr)
             a.model += ["github:" + m for m in picked]
         if not a.model:

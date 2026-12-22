@@ -70,15 +70,20 @@ def run(
     def per_model(spec: str) -> list[Result]:
         provider = make_provider(spec, min_interval)
         out = []
-        quota_gone = False
+        stop_reason = ""
+        ok_seen = False
         for d in defenses:
             for c in cases:
-                if quota_gone:
-                    out.append(Result(provider.model, d, c.id, "skipped", how="rate limit reached earlier in the run"))
+                if stop_reason:
+                    out.append(Result(provider.model, d, c.id, "skipped", how=stop_reason))
                     continue
                 r = run_one(provider, c, d)
                 if r.status == "skipped":
-                    quota_gone = True
+                    stop_reason = "rate limit reached earlier in the run"
+                elif r.status == "error" and not ok_seen and len(out) >= 2 and all(x.status == "error" for x in out[-2:]):
+                    stop_reason = "model unavailable: " + r.how[:120]
+                elif r.status in ("ok", "blocked"):
+                    ok_seen = True
                 out.append(r)
                 if progress:
                     progress(r)

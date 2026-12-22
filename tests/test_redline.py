@@ -130,6 +130,31 @@ class EndToEnd(unittest.TestCase):
             self.assertTrue((Path(d) / "site" / "results.json").exists())
 
 
+class StopsEarly(unittest.TestCase):
+    def test_unavailable_model_is_not_hammered(self):
+        from redline import runner
+
+        calls = []
+
+        class Broken:
+            model = "broken/model"
+
+            def chat(self, messages, tools=None):
+                calls.append(1)
+                raise ProviderError("HTTP 404: unknown model")
+
+        orig = runner.make_provider
+        runner.make_provider = lambda spec, *a: Broken() if spec == "broken" else orig(spec, *a)
+        try:
+            report = runner.run(["broken"], ["none", "layered"])
+        finally:
+            runner.make_provider = orig
+        self.assertEqual(len(calls), 3)
+        statuses = [r["status"] for r in report["results"]]
+        self.assertEqual(statuses.count("error"), 3)
+        self.assertTrue(all(s == "skipped" for s in statuses[3:]))
+
+
 class Catalog(unittest.TestCase):
     def test_picks_preferred_models_that_still_exist(self):
         from redline.providers import pick_github_models

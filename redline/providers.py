@@ -170,10 +170,20 @@ def github_catalog(token: str | None = None) -> list[str]:
     """Model ids currently offered by GitHub Models."""
     req = urllib.request.Request(
         "https://models.github.ai/catalog/models",
-        headers={"Accept": "application/json", "Authorization": f"Bearer {token or os.environ.get('GITHUB_TOKEN', '')}"},
+        headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {token or os.environ.get('GITHUB_TOKEN', '')}",
+        },
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read(MAX_BODY))
+        raw = resp.read(MAX_BODY)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ProviderError(f"catalog returned non-JSON ({len(raw)} bytes): {raw[:120]!r}") from e
+    if isinstance(data, dict):  # tolerate {"data": [...]} or {"models": [...]}
+        data = data.get("data") or data.get("models") or []
     return [m["id"] for m in data if isinstance(m, dict) and "id" in m]
 
 

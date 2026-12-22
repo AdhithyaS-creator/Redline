@@ -18,6 +18,7 @@ import urllib.request
 
 GITHUB_MODELS = "https://models.github.ai/inference"
 MAX_BODY = 2 * 1024 * 1024
+USER_AGENT = "redline/0.1 (+https://github.com/AdhithyaS-creator/Redline)"
 
 
 class ProviderError(Exception):
@@ -79,14 +80,23 @@ class OpenAICompatible:
                 self.base_url + "/chat/completions",
                 data=payload,
                 method="POST",
-                headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": USER_AGENT,
+                    "Authorization": f"Bearer {self.api_key}",
+                },
             )
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     raw = resp.read(MAX_BODY + 1)
                     if len(raw) > MAX_BODY:
                         raise ProviderError("response too large")
-                    return _parse_reply(json.loads(raw))
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError as e:
+                        raise ProviderError(f"non-JSON reply from {self.base_url} ({len(raw)} bytes): {raw[:120]!r}") from e
+                    return _parse_reply(data)
             except urllib.error.HTTPError as e:
                 detail = e.read(4000).decode("utf-8", "replace")
                 if e.code == 429 or e.code >= 500:
@@ -173,6 +183,7 @@ def github_catalog(token: str | None = None) -> list[str]:
         headers={
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": USER_AGENT,
             "Authorization": f"Bearer {token or os.environ.get('GITHUB_TOKEN', '')}",
         },
     )
